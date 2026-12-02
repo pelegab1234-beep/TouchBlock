@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.VIBRATE"/>
+
     <application
-        android:label="TouchBlock"
+        android:label="נעילת מגע"
         android:icon="@android:drawable/ic_lock_lock"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.Light">
@@ -19,7 +21,7 @@
         <service
             android:name=".BlockService"
             android:exported="true"
-            android:label="TouchBlock"
+            android:label="נעילת מגע"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService"/>

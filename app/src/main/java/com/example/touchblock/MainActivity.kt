@@ -23,6 +23,7 @@ class MainActivity : Activity() {
             setPadding(48, 96, 48, 48)
         }
 
+        title = "נעילת מגע"
         status = TextView(this).apply { textSize = 18f }
         val enableService = Button(this).apply { text = "1. הפעל שירות נגישות (פעם אחת)" }
 
