@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_desc">חוסם את המגע במסך ומאפשר הפעלה וכיבוי באמצעות לחיצה כפולה על מקש עוצמת קול.</string>
+</resources>
