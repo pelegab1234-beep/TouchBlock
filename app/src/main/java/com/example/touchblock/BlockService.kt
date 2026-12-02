@@ -4,12 +4,15 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 
 class BlockService : AccessibilityService() {
 
@@ -17,11 +20,31 @@ class BlockService : AccessibilityService() {
         const val PREFS = "touchblock_prefs"
         const val KEY_CODE = "toggle_key"
         const val DOUBLE_PRESS_MS = 500L
+        const val LEARN_TIMEOUT_MS = 10000L
         var instance: BlockService? = null
+
+        // מקשים שאסור להגדיר, כדי לא לשבור את הניווט בטלפון
+        private val FORBIDDEN = setOf(
+            KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_APP_SWITCH,
+            KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_POWER
+        )
     }
 
     private var overlay: View? = null
     private var lastPress = 0L
+    private val handler = Handler(Looper.getMainLooper())
+
+    var learning = false
+        private set
+    var onChanged: (() -> Unit)? = null
+
+    private val stopLearning = Runnable {
+        learning = false
+        onChanged?.invoke()
+    }
 
     val isBlocked: Boolean get() = overlay != null
 
@@ -55,10 +78,35 @@ class BlockService : AccessibilityService() {
         }
     }
 
-    // שתי לחיצות מהירות על המקש שנבחר מפעילות או מכבות את החסימה
+    // מצב לימוד: המקש הבא שיילחץ יהפוך למקש ההפעלה/כיבוי
+    fun startLearning() {
+        learning = true
+        handler.removeCallbacks(stopLearning)
+        handler.postDelayed(stopLearning, LEARN_TIMEOUT_MS)
+        onChanged?.invoke()
+    }
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val target = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getInt(KEY_CODE, KeyEvent.KEYCODE_VOLUME_DOWN)
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+
+        if (learning) {
+            if (event.keyCode in FORBIDDEN) return false
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                prefs.edit().putInt(KEY_CODE, event.keyCode).apply()
+                learning = false
+                lastPress = 0L
+                handler.removeCallbacks(stopLearning)
+                Toast.makeText(
+                    this,
+                    "המקש נשמר: " + KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_"),
+                    Toast.LENGTH_SHORT
+                ).show()
+                onChanged?.invoke()
+            }
+            return true
+        }
+
+        val target = prefs.getInt(KEY_CODE, KeyEvent.KEYCODE_VOLUME_DOWN)
         if (event.keyCode != target) return false
 
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -66,6 +114,7 @@ class BlockService : AccessibilityService() {
             if (lastPress != 0L && now - lastPress <= DOUBLE_PRESS_MS) {
                 lastPress = 0L
                 setBlocked(!isBlocked)
+                onChanged?.invoke()
             } else {
                 lastPress = now
             }

@@ -5,17 +5,15 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
+    private lateinit var keyText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,41 +24,30 @@ class MainActivity : Activity() {
         }
 
         status = TextView(this).apply { textSize = 18f }
-
         val enableService = Button(this).apply { text = "1. הפעל שירות נגישות (פעם אחת)" }
 
-        val keyLabel = TextView(this).apply {
-            text = "2. מקש להפעלה וכיבוי בשתי לחיצות מהירות:"
+        keyText = TextView(this).apply {
+            textSize = 16f
             setPadding(0, 48, 0, 0)
         }
-        val group = RadioGroup(this)
-        val rDown = RadioButton(this).apply {
-            text = "הנמכת עוצמה (Volume Down)"
-            id = View.generateViewId()
-        }
-        val rUp = RadioButton(this).apply {
-            text = "הגברת עוצמה (Volume Up)"
-            id = View.generateViewId()
-        }
-        group.addView(rDown)
-        group.addView(rUp)
-
-        val prefs = getSharedPreferences(BlockService.PREFS, MODE_PRIVATE)
-        val saved = prefs.getInt(BlockService.KEY_CODE, KeyEvent.KEYCODE_VOLUME_DOWN)
-        group.check(if (saved == KeyEvent.KEYCODE_VOLUME_UP) rUp.id else rDown.id)
-        group.setOnCheckedChangeListener { _, id ->
-            val code = if (id == rUp.id) KeyEvent.KEYCODE_VOLUME_UP else KeyEvent.KEYCODE_VOLUME_DOWN
-            prefs.edit().putInt(BlockService.KEY_CODE, code).apply()
-        }
+        val setKey = Button(this).apply { text = "2. הגדר מקש (ואז לחץ עליו)" }
 
         val on = Button(this).apply { text = "הפעל חסימת מגע" }
         val off = Button(this).apply { text = "כבה חסימת מגע" }
 
-        listOf(status, enableService, keyLabel, group, on, off).forEach { layout.addView(it) }
+        listOf(status, enableService, keyText, setKey, on, off).forEach { layout.addView(it) }
         setContentView(layout)
 
         enableService.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        setKey.setOnClickListener {
+            val service = BlockService.instance
+            if (service == null) {
+                Toast.makeText(this, "שירות הנגישות עדיין לא פעיל", Toast.LENGTH_LONG).show()
+            } else {
+                service.startLearning()
+            }
         }
         on.setOnClickListener { setBlocked(true) }
         off.setOnClickListener { setBlocked(false) }
@@ -83,10 +70,24 @@ class MainActivity : Activity() {
             service.isBlocked -> "שירות פעיל. המגע חסום"
             else -> "שירות פעיל. המגע פועל"
         }
+        val code = getSharedPreferences(BlockService.PREFS, MODE_PRIVATE)
+            .getInt(BlockService.KEY_CODE, KeyEvent.KEYCODE_VOLUME_DOWN)
+        keyText.text = if (service != null && service.learning) {
+            "לחץ עכשיו על המקש הרצוי (10 שניות)..."
+        } else {
+            "מקש נוכחי (שתי לחיצות מהירות): " +
+                KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        BlockService.instance?.onChanged = { refresh() }
         refresh()
+    }
+
+    override fun onPause() {
+        BlockService.instance?.onChanged = null
+        super.onPause()
     }
 }
